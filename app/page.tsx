@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, DragEvent } from "react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 
 export default function PipelineBuilder() {
-  const steps = ["File Upload", "Preprocessing", "Train-Test Split", "Model Training", "Results"];
+  const steps = ["File Upload","Preview", "Preprocessing", "Train-Test Split", "Model Training", "Results"];
 
   const [currentStep, setCurrentStep] = useState(0);
   const [file, setFile] = useState<File | null>(null);
@@ -13,21 +14,82 @@ export default function PipelineBuilder() {
   const [split, setSplit] = useState(80);
   const [model, setModel] = useState("logistic");
   const [accuracy, setAccuracy] = useState<number | null>(null);
+  const [datasetInfo, setDatasetInfo] = useState<any>(null);
+  const [splitInfo, setSplitInfo] = useState<any>(null);
+  const [metrics, setMetrics] = useState<any>(null);
 
   const nextStep = () => currentStep < steps.length - 1 && setCurrentStep(currentStep + 1);
   const prevStep = () => currentStep > 0 && setCurrentStep(currentStep - 1);
-
-  const trainModel = () => {
-    const randomAccuracy = Math.floor(80 + Math.random() * 15);
-    setAccuracy(randomAccuracy);
-    nextStep();
-  };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       setFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const nextStepHandler = async () => {
+    try {
+      if (currentStep === 0) {
+        if (!file) return alert("Please upload a file first");
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const res = await fetch("http://localhost:8000/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+
+        const data = await res.json();
+        setDatasetInfo(data);
+        nextStep();
+        return;
+      }
+
+      if (currentStep === 1) {
+        nextStep();
+        return;
+      }
+
+      if (currentStep === 2) {
+        await fetch(
+          `http://localhost:8000/api/preprocess?standardize=${standardize}&normalize=${normalize}`,
+          { method: "POST" }
+        );
+      }
+
+      if (currentStep === 3) {
+        const res = await fetch(
+          `http://localhost:8000/api/split?split_ratio=${split}`,
+          { method: "POST" }
+        );
+        const data = await res.json();
+        setSplitInfo(data);
+      }
+
+    if (currentStep === 4) {
+        const res = await fetch(
+          `http://localhost:8000/api/train?model=${model}`,
+          { method: "POST" }
+        );
+
+        const data = await res.json();
+
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        setAccuracy(data.accuracy);
+        setMetrics(data);
+      }
+
+      nextStep();
+    } catch (err) {
+      console.error(err);
+      alert("Something went wrong");
     }
   };
 
@@ -47,7 +109,7 @@ export default function PipelineBuilder() {
             }}
           ></div>
 
-          <div className="w-full grid grid-cols-5 relative z-10 gap-x-5">
+          <div className="w-full grid grid-cols-6 relative z-10 gap-x-5">
             {steps.map((step, index) => (
               <div key={index} className="flex flex-col items-center">
                 <div
@@ -74,41 +136,77 @@ export default function PipelineBuilder() {
 
 
       <div className="w-full max-w-4xl bg-white rounded-2xl p-14">
-        <div className="min-h-[300px] text-center flex flex-col">
+        <div className="min-h-[400px] text-center flex flex-col">
 
-          {/* STEP 1: FILE UPLOAD */}
-          {currentStep === 0 && (
-            <div>
-              <h2 className="flex flex-col items-center justify-center text-center text-3xl font-bold mb-4">Upload Dataset</h2>
+            {/* STEP 1: FILE UPLOAD */}
+            {currentStep === 0 && (
+              <div>
+                <h2 className="text-3xl font-bold mb-4">Upload Dataset</h2>
 
-              <div
-                className={`flex flex-col items-center justify-center h-[200px] border-2 border-dashed rounded-lg p-8 text-center transition
-                ${isDragging ? "border-blue-500 bg-blue-50" : "border-gray-400 bg-gray-100"}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-              >
-                <label className="cursor-pointer inline-block bg-gray-200 px-4 py-2 rounded-md border text-sm">
-                  CHOOSE FILES
-                  <input
-                    type="file"
-                    accept=".csv,.xlsx"
-                    className="hidden"
-                    onChange={(e) => e.target.files && setFile(e.target.files[0])}
-                  />
-                </label>
+                <div
+                  className={`flex flex-col items-center justify-center h-[200px] border-2 border-dashed rounded-lg p-8 text-center transition
+                  ${isDragging ? "border-blue-500 bg-blue-50" : "border-gray-400 bg-gray-100"}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                >
+                  <label className="cursor-pointer inline-block bg-gray-200 px-4 py-2 rounded-md border text-sm">
+                    CHOOSE FILES
+                    <input
+                      type="file"
+                      accept=".csv,.xlsx"
+                      className="hidden"
+                      onChange={(e) => e.target.files && setFile(e.target.files[0])}
+                    />
+                  </label>
 
-                <p className="mt-2 text-gray-700 text-sm">{file ? file.name : "No file chosen"}</p>
-                <p className="mt-2 text-gray-500 text-sm">or drop files here</p>
+                  <p className="mt-2 text-gray-700 text-sm">{file ? file.name : "No file chosen"}</p>
+                  <p className="mt-2 text-gray-500 text-sm">or drop files here</p>
+                </div>
+              </div>
+            )}
+
+            {currentStep === 1 && datasetInfo && (
+            <div className="flex flex-col">
+              <h2 className="text-3xl font-bold mb-6">Dataset Preview</h2>
+
+              <div className="flex flex-col gap-6">
+
+                <div className="flex items-center justify-center gap-8 border-2 border-gray-300 border-dashed rounded-lg bg-gray-50 p-4 w-full text-lg">
+                  <p><b>Rows:</b> {datasetInfo.rows}</p>
+                  <p><b>Columns:</b> {datasetInfo.columns}</p>
+                </div>
+
+                <div className="p-4 border border-gray-300 rounded-lg flex flex-col items-center">
+                  <span className="mb-4 text-lg font-bold">Column Names</span>
+
+                  {datasetInfo.preview && (
+                    <table className="border border-gray-300 w-full text-sm">
+                      <thead>
+                        <tr>
+                          {datasetInfo.column_names.map((col: string) => (
+                            <th
+                              key={col}
+                              className="border border-gray-300 px-3 py-2 bg-gray-200"
+                            >
+                              {col}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                    </table>
+                  )}
+                </div>
+
               </div>
             </div>
           )}
 
           {/* STEP 2: PREPROCESSING */}
-          {currentStep === 1 && (
+          {currentStep === 2 && (
             <div className="flex flex-col items-center justify-center">
               <h2 className="text-3xl font-bold mb-4">Data Preprocessing</h2>
               <div className="w-full flex items-center justify-center space-x-4">
@@ -118,7 +216,7 @@ export default function PipelineBuilder() {
                   onClick={() => setStandardize(!standardize)}
                 >
                   <div
-                    className={`w-8 h-8 border rounded-md flex items-center justify-center text-sm font-bold
+                    className={`w-6 h-6 border rounded-md flex items-center justify-center text-sm font-bold
                     ${standardize ? "bg-black border-black text-white" : "bg-white border-gray-400"}`}
                   >
                     {standardize && "✓"}
@@ -131,7 +229,7 @@ export default function PipelineBuilder() {
                   onClick={() => setNormalize(!normalize)}
                 >
                   <div
-                    className={`w-8 h-8 border rounded-md flex items-center justify-center text-sm font-bold
+                    className={`w-6 h-6 border rounded-md flex items-center justify-center text-sm font-bold
                     ${normalize ? "bg-black border-black text-white" : "bg-white border-gray-400"}`}
                   >
                     {normalize && "✓"}
@@ -143,7 +241,7 @@ export default function PipelineBuilder() {
           )}
 
           {/* STEP 3: TRAIN TEST SPLIT */}
-          {currentStep === 2 && (
+          {currentStep === 3 && (
             <div className="flex flex-col items-center justify-center">
               <h2 className="text-3xl font-bold mb-6">Train-Test Split</h2>
 
@@ -153,18 +251,33 @@ export default function PipelineBuilder() {
 
               <input
                 type="range"
-                min="0"
+                min="40"
                 max="100"
                 value={split}
                 onChange={(e) => setSplit(Number(e.target.value))}
                 className="w-full max-w-xl accent-black"
               />
+              
+              {splitInfo && (
+                
+                <div className="w-full flex flex-col items-center justify-center border-2 border-gray-300 border-dashed rounded-lg bg-gray-50 mt-6 p-4 rounded-md">
+                  <span className="mb-4 text-2xl font-bold">Dataset Split</span>
+                  <div className="flex items-center justify-center gap-5 text-xl text-gray-700 ">
+                    <p>Training Samples: {splitInfo.train_samples}</p>
+                    <p>Testing Samples: {splitInfo.test_samples}</p>
+                  </div>
+                  {splitInfo.converted_target === "yes" && (
+                    <p className="mt-2 text-green-600">
+                      Target was continuous → auto converted to classification ✅
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
-
           {/* STEP 4: MODEL SELECTION */}
-          {currentStep === 3 && (
+          {currentStep === 4 && (
             <div className="flex flex-col items-center justify-start">
               <h2 className="text-3xl font-bold mb-6">Model Selection & Training</h2>
 
@@ -175,7 +288,7 @@ export default function PipelineBuilder() {
                   onClick={() => setModel("logistic")}
                 >
                   <div
-                    className={`w-8 h-8 border-2 rounded-md flex items-center justify-center text-xl font-bold
+                    className={`w-6 h-6 border-2 rounded-md flex items-center justify-center text-xl font-bold
                     ${model === "logistic" ? "bg-black border-black text-white" : "bg-white border-gray-400"}`}
                   >
                     {model === "logistic" && "✓"}
@@ -189,7 +302,7 @@ export default function PipelineBuilder() {
                   onClick={() => setModel("tree")}
                 >
                   <div
-                    className={`w-8 h-8 border-2 rounded-md flex items-center justify-center text-xl font-bold
+                    className={`w-6 h-6 border-2 rounded-md flex items-center justify-center text-xl font-bold
                     ${model === "tree" ? "bg-black border-black text-white" : "bg-white border-gray-400"}`}
                   >
                     {model === "tree" && "✓"}
@@ -203,42 +316,73 @@ export default function PipelineBuilder() {
           )}
 
           {/* STEP 5: RESULTS */}
-          {currentStep === 4 && (
-            <div className="text-center">
-              <h2 className="text-3xl font-bold mb-4">Model Results</h2>
+          {currentStep === 5 && (
+          <div className="text-center">
+            <h2 className="text-3xl font-bold mb-4">Model Results</h2>
 
-              {accuracy !== null && (
-                <div className="bg-gray-100 p-6 rounded-xl">
-                  <p className="text-lg font-semibold">Training Completed ✅</p>
-                  <p className="mt-2 text-2xl font-bold">Accuracy: {accuracy}%</p>
+            {accuracy !== null && (
+              <>
+                <div className="border border-gray-300 rounded-lg bg-gray-50 p-6 rounded-xl mb-2">
+                  <p className="text-lg font-light">Training Completed!</p>
+                  <p className="mt-2 text-4xl font-bold">Accuracy: {accuracy}%</p>
                 </div>
-              )}
-            </div>
-          )}
+
+                <div className="flex items-center justify-center border border-gray-300 rounded-lg w-full h-[360px] p-6">
+
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={[
+                        { name: "Accuracy", value: accuracy },
+                        { name: "Error", value: 100 - accuracy },
+                        { name: "Precision", value: metrics?.precision },
+                        { name: "Recall", value: metrics?.recall },
+                        { name: "F1 Score", value: metrics?.f1_score },
+                      ]}
+                      barCategoryGap="25%"
+                    >
+                      <XAxis dataKey="name" />
+                      <YAxis />
+                      <Tooltip />
+                      
+                      <Bar dataKey="value" barSize={50}>
+                        <Cell fill="#000000" />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+
+                </div>
+
+
+              </>
+            )}
+          </div>
+        )}
+
         </div>
 
-        <div className="flex justify-between">
+        <div className="flex justify-between p-4 mt-4 border-t border-gray-300">
           <button
             onClick={prevStep}
             disabled={currentStep === 0}
-            className="px-5 py-2 rounded-lg border disabled:opacity-40"
+            className="px-5 py-2 rounded-lg border border-gray-300 disabled:opacity-40"
           >
             Back
           </button>
 
           {currentStep < steps.length - 1 && (
             <button
-              onClick={nextStep}
+              onClick={nextStepHandler}
               className="px-5 py-2 rounded-lg bg-black text-white"
             >
-              {currentStep === 1
+              {currentStep === 2
                 ? "Start Preprocessing"
                 : currentStep === 3
-                ? "Train Model"
+                ? "Split Dataset"
                 : "Next"}
             </button>
           )}
         </div>
+
 
       </div>
     </div>
