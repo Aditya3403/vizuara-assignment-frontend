@@ -11,12 +11,21 @@ export default function PipelineBuilder() {
   const [isDragging, setIsDragging] = useState(false);
   const [standardize, setStandardize] = useState(false);
   const [normalize, setNormalize] = useState(false);
-  const [split, setSplit] = useState(80);
+  const [split, setSplit] = useState(50);
   const [model, setModel] = useState("logistic");
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [datasetInfo, setDatasetInfo] = useState<any>(null);
   const [splitInfo, setSplitInfo] = useState<any>(null);
   const [metrics, setMetrics] = useState<any>(null);
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
+
+  const metricInfo = {
+  Accuracy: "Overall percentage of correct predictions.",
+  Error: "Percentage of wrong predictions (100 − Accuracy).",
+  Precision: "Out of predicted positives, how many were actually correct.",
+  Recall: "Out of actual positives, how many were correctly identified.",
+  "F1 Score": "Balanced score combining Precision and Recall."
+};
 
   const nextStep = () => currentStep < steps.length - 1 && setCurrentStep(currentStep + 1);
   const prevStep = () => currentStep > 0 && setCurrentStep(currentStep - 1);
@@ -37,7 +46,7 @@ export default function PipelineBuilder() {
         const formData = new FormData();
         formData.append("file", file);
 
-        const res = await fetch("http://localhost:8000/api/upload", {
+        const res = await fetch(`${BACKEND_URL}/api/upload`, {
           method: "POST",
           body: formData,
         });
@@ -55,14 +64,15 @@ export default function PipelineBuilder() {
 
       if (currentStep === 2) {
         await fetch(
-          `http://localhost:8000/api/preprocess?standardize=${standardize}&normalize=${normalize}`,
+          `${BACKEND_URL}/api/preprocess?standardize=${standardize}&normalize=${normalize}`,
           { method: "POST" }
         );
       }
 
       if (currentStep === 3) {
+        if (split == 0) return alert("Choose value greater than 0 for training the model");
         const res = await fetch(
-          `http://localhost:8000/api/split?split_ratio=${split}`,
+          `${BACKEND_URL}/api/split?split_ratio=${split}`,
           { method: "POST" }
         );
         const data = await res.json();
@@ -71,7 +81,7 @@ export default function PipelineBuilder() {
 
     if (currentStep === 4) {
         const res = await fetch(
-          `http://localhost:8000/api/train?model=${model}`,
+          `${BACKEND_URL}/api/train?model=${model}`,
           { method: "POST" }
         );
 
@@ -153,7 +163,7 @@ export default function PipelineBuilder() {
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
                 >
-                  <label className="cursor-pointer inline-block bg-gray-200 px-4 py-2 rounded-md border text-sm">
+                  <label className="cursor-pointer inline-block bg-gray-200 px-4 py-2 rounded-md border border-gray-400 text-sm">
                     CHOOSE FILES
                     <input
                       type="file"
@@ -251,7 +261,7 @@ export default function PipelineBuilder() {
 
               <input
                 type="range"
-                min="40"
+                min="0"
                 max="100"
                 value={split}
                 onChange={(e) => setSplit(Number(e.target.value))}
@@ -318,7 +328,27 @@ export default function PipelineBuilder() {
           {/* STEP 5: RESULTS */}
           {currentStep === 5 && (
           <div className="text-center">
-            <h2 className="text-3xl font-bold mb-4">Model Results</h2>
+           <div className="flex items-center justify-center gap-2 mb-4">
+              <h2 className="text-3xl font-bold">Model Results</h2>
+
+              {/* ℹ INFO TOOLTIP */}
+              <div className="relative group cursor-pointer">
+                <span className="w-5 h-5 flex items-center justify-center rounded-full border border-gray-400 text-xs font-bold text-gray-600">
+                  i
+                </span>
+
+                <div className="absolute hidden group-hover:block top-8 left-1/2 -translate-x-1/2 w-72 bg-gray-100 text-left text-black text-xs rounded-lg p-3 shadow-lg z-50">
+                  <p className="text-center font-semibold mb-2">Metric Definitions</p>
+                  <ul className="space-y-1">
+                    {Object.entries(metricInfo).map(([key, value]) => (
+                      <li key={key}>
+                        <b>{key}:</b> {value}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
 
             {accuracy !== null && (
               <>
