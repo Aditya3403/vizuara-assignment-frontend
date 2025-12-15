@@ -276,11 +276,6 @@ export default function PipelineBuilder() {
                     <p>Training Samples: {splitInfo.train_samples}</p>
                     <p>Testing Samples: {splitInfo.test_samples}</p>
                   </div>
-                  {splitInfo.converted_target === "yes" && (
-                    <p className="mt-2 text-green-600">
-                      Target was continuous → auto converted to classification ✅
-                    </p>
-                  )}
                 </div>
               )}
             </div>
